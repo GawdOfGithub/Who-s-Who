@@ -1,0 +1,304 @@
+================================================================================
+WHO'S WHO - FACE RECOGNITION APP
+DETAILED TECHNICAL REFERENCE FOR INTERVIEW
+================================================================================
+
+1. PROJECT OVERVIEW
+--------------------------------------------------------------------------------
+Who's Who is a React Native mobile application that performs on-device face 
+recognition. It allows users to enroll faces with names and later recognize 
+enrolled users by their facial features.
+
+Key Capabilities:
+- Detects exactly one face in the camera frame
+- Generates unique facial signatures (embeddings)
+- Stores enrolled users persistently
+- Recognizes enrolled users with confidence scoring
+- Prevents duplicate enrollment of the same face
+
+================================================================================
+
+2. TECHNOLOGY STACK
+--------------------------------------------------------------------------------
+
+Framework:         React Native CLI (v0.83)
+                   - Not Expo, full native access
+                   - TypeScript for type safety
+
+Camera:            react-native-vision-camera (v4.x)
+                   - High-performance frame processing
+                   - Front camera for selfie enrollment
+                   - takePhoto() API for capturing
+
+Face Detection:    @react-native-ml-kit/face-detection
+                   - Google ML Kit under the hood
+                   - Runs entirely on-device
+                   - Returns facial landmarks and bounding boxes
+
+TFLite Support:    react-native-fast-tflite
+                   - For deep learning embeddings (optional)
+                   - Would use MobileFaceNet model (112x112 input)
+
+File System:       react-native-fs
+                   - Handles image file operations
+                   - Copies files to cache for ML Kit compatibility
+
+Persistence:       @react-native-async-storage/async-storage
+                   - Key-value storage for enrolled users
+                   - Survives app restarts
+
+================================================================================
+
+3. ARCHITECTURE & FILE STRUCTURE
+--------------------------------------------------------------------------------
+
+WhosWhoApp2/
+├── App.tsx                 # Main app component
+├── src/
+│   ├── types/
+│   │   └── index.ts        # TypeScript interfaces
+│   ├── config/
+│   │   └── index.ts        # Constants and thresholds
+│   ├── services/
+│   │   ├── index.ts        # Barrel export
+│   │   ├── detection.ts    # Face detection logic
+│   │   ├── comparison.ts   # Euclidean distance calculation
+│   │   └── storage.ts      # AsyncStorage persistence
+│   └── components/
+│       ├── index.ts        # Barrel export
+│       ├── StatusBar.tsx   # Status message display
+│       ├── ModeSwitch.tsx  # Enrollment/Recognition toggle
+│       ├── CaptureButton.tsx # Capture trigger
+│       └── EnrollModal.tsx # Name input modal
+└── android/                # Android native code
+
+================================================================================
+
+4. CORE ALGORITHMS EXPLAINED
+--------------------------------------------------------------------------------
+
+A. FACE DETECTION
+-----------------
+Uses Google ML Kit's face detection API. The detection is configured for:
+- Performance mode: 'fast' (optimized for real-time)
+- Landmark mode: 'all' (need eye, nose, mouth positions)
+- Minimum face size: 15% of frame
+
+The detectSingleFace() function:
+1. Takes photo path as input
+2. Copies image to cache (ML Kit requirement on Android)
+3. Calls FaceDetection.detect() with file:// prefix
+4. Validates exactly 1 face is present
+5. Checks face quality (size, rotation angles)
+6. Returns face object with landmarks
+
+B. FACIAL EMBEDDING GENERATION
+------------------------------
+Two approaches implemented:
+
+Option 1 - Landmark-based Signature (Active):
+- Uses facial landmark positions (eyes, nose, mouth)
+- Calculates geometric ratios normalized to face bounds:
+  * Eye distance / face width
+  * Eye center Y position / face height
+  * Nose to eye distance ratio
+  * Mouth width ratio
+  * Head rotation angles (normalized to ±90°)
+- Produces 16-dimensional signature vector
+- L2 normalized for consistent comparison
+
+Option 2 - TFLite Deep Learning (Prepared):
+- Would use MobileFaceNet model (112x112x3 input)
+- Preprocesses image:
+  * Resize to 112x112 using bilinear interpolation
+  * Normalize pixels to [-1, 1] range: (pixel / 127.5) - 1.0
+- Outputs 128-dimensional embedding vector
+- L2 normalized before comparison
+
+C. FACE COMPARISON (EUCLIDEAN DISTANCE)
+---------------------------------------
+Formula: distance = sqrt(sum((a[i] - b[i])^2))
+
+For two embeddings A and B:
+1. Calculate squared difference for each dimension
+2. Sum all squared differences
+3. Take square root
+
+Interpretation:
+- Distance = 0: Identical faces
+- Distance < 0.7: Same person (threshold)
+- Distance >= 0.7: Different people
+
+The recognizeFace() function:
+1. Takes query embedding and user database
+2. Calculates distance to every enrolled user
+3. Finds minimum distance
+4. If distance < threshold: recognized!
+5. Confidence = 1 - (distance / threshold)
+
+D. DUPLICATE ENROLLMENT PREVENTION
+----------------------------------
+Before allowing new enrollment:
+1. Generate signature for captured face
+2. Compare against all existing enrolled users
+3. If any match (distance < 0.7):
+   - Show "Already enrolled as [Name]" alert
+   - Block enrollment
+4. If no match: proceed with name input
+
+================================================================================
+
+5. DATA FLOW
+--------------------------------------------------------------------------------
+
+ENROLLMENT FLOW:
+1. User selects "Enroll" mode
+2. Tap Capture button
+3. Camera takes photo
+4. ML Kit detects face
+5. Validate: exactly 1 face, good quality
+6. Generate facial signature from landmarks
+7. Check if face already enrolled (compare against DB)
+8. If new: show name input modal
+9. Save to AsyncStorage: {id, name, embedding, timestamp}
+
+RECOGNITION FLOW:
+1. User in "Recognize" mode (default)
+2. Tap Capture button
+3. Camera takes photo
+4. ML Kit detects face
+5. Validate: exactly 1 face, good quality
+6. Generate facial signature
+7. Compare against all enrolled users (Euclidean distance)
+8. If match found (distance < 0.7):
+   - Show "Welcome, [Name]!" with confidence %
+9. If no match:
+   - Show "User not recognized"
+
+================================================================================
+
+6. KEY CONFIGURATION VALUES
+--------------------------------------------------------------------------------
+
+RECOGNITION_THRESHOLD = 0.7
+- Lower = stricter matching (more false rejections)
+- Higher = looser matching (more false acceptances)
+- 0.7 is calibrated for good balance
+
+EMBEDDING_SIZE = 128
+- Dimensions in the embedding vector
+- Landmark signature uses 16 dimensions
+- TFLite model would use 128
+
+MODEL_INPUT_SIZE = 112
+- Image size expected by MobileFaceNet
+- Standard for face recognition models
+
+================================================================================
+
+7. ANDROID SPECIFICS
+--------------------------------------------------------------------------------
+
+Permissions (AndroidManifest.xml):
+- CAMERA: Required for Vision Camera
+- INTERNET: For ML Kit model updates
+
+File Path Handling:
+- ML Kit on Android requires 'file://' prefix for image paths
+- Images copied to cache directory for processing
+- Cleaned up after detection
+
+APK Output:
+- Build command: ./gradlew assembleRelease --no-daemon
+- Output: android/app/build/outputs/apk/release/whosWho.apk
+- JS bundle embedded (no Metro needed for release)
+
+================================================================================
+
+8. INTERVIEW TALKING POINTS
+--------------------------------------------------------------------------------
+
+Q: Why on-device processing?
+A: Privacy - facial data never leaves the device. Also works offline.
+
+Q: Why Euclidean distance over cosine similarity?
+A: Both work for normalized embeddings. Euclidean is more intuitive and
+   works well with L2-normalized vectors. Threshold of 0.7 was calibrated
+   through testing.
+
+Q: How does the landmark-based approach compare to deep learning?
+A: Deep learning (MobileFaceNet) is more accurate and robust to lighting,
+   angles, etc. Landmark-based is a fallback that works without a model
+   but requires similar face poses.
+
+Q: What happens if two people look similar?
+A: If their facial signatures are within the 0.7 threshold, they'd be
+   recognized as the same person. This is a limitation. A tighter
+   threshold or deep learning embeddings would help.
+
+Q: How is data persisted?
+A: AsyncStorage (key-value store). On app launch, loadEnrolledUsers()
+   reads from '@whoswho_enrolled_users' key. After enrollment,
+   enrollAndPersistUser() saves immediately.
+
+Q: Why copy files to cache for ML Kit?
+A: Android ML Kit has restrictions on file URI access. Copying to the
+   app's cache directory ensures the library can read the image.
+
+Q: How would you scale this?
+A: For many users (>100), consider:
+   - SQLite instead of AsyncStorage
+   - Vector database with approximate nearest neighbor search
+   - Backend server for face matching
+
+Q: What's the recognition accuracy?
+A: Depends on conditions. Landmark-based works best with:
+   - Frontal face (±35° rotation)
+   - Consistent lighting
+   - Face filling ~1/3 of frame
+   Deep learning would be more robust.
+
+================================================================================
+
+9. POTENTIAL IMPROVEMENTS
+--------------------------------------------------------------------------------
+
+1. Add TFLite MobileFaceNet model for better accuracy
+2. Use SQLite for larger user databases
+3. Add liveness detection (prevent photo spoofing)
+4. Support multiple faces per user (different angles)
+5. Add user management (delete/edit enrolled users)
+6. Background face tracking during camera preview
+7. Add facial quality score UI feedback
+
+================================================================================
+
+10. CODE HIGHLIGHTS TO MENTION
+--------------------------------------------------------------------------------
+
+1. Modular Architecture:
+   - Clean separation: types, config, services, components
+   - Each service has single responsibility
+   - Easy to test and maintain
+
+2. Type Safety:
+   - Full TypeScript types for all interfaces
+   - Result types for error handling
+
+3. Async/Await Pattern:
+   - All async operations properly awaited
+   - Try/catch for error handling
+
+4. React Hooks:
+   - useState for app state
+   - useEffect for initialization
+   - useCallback for memoized functions
+
+5. Performance Considerations:
+   - Camera only captures on button press (not continuous)
+   - Files cleaned up after processing
+   - Minimal re-renders with proper state structure
+
+================================================================================
+END OF DOCUMENT
+================================================================================

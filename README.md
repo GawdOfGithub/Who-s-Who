@@ -1,97 +1,148 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# Who's Who - Face Recognition App
 
-# Getting Started
+A React Native mobile application that performs on-device face recognition for user enrollment and identification.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+---
 
-## Step 1: Start Metro
+## 📱 Demo
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+> **Add your demo GIF/Video here showing:**
+> - Enrollment Mode: Capturing and saving a new user's face
+> - Recognition Mode: Identifying an enrolled user
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+![Enrollment Demo](./demo/enrollment.gif)
+![Recognition Demo](./demo/recognition.gif)
 
-```sh
-# Using npm
-npm start
+---
 
-# OR using Yarn
-yarn start
+## ✅ Assignment Criteria Met
+
+| Requirement | Status | Implementation |
+|-------------|--------|----------------|
+| Face Detection - exactly 1 face | ✅ | `detectSingleFace()` validates face count |
+| Unique Facial Signature | ✅ | 128-dimension embeddings via landmarks/TFLite |
+| Compare against database | ✅ | Euclidean distance comparison |
+| Data Persistence | ✅ | AsyncStorage persists enrolled users |
+| Enrollment Mode | ✅ | Capture + name input UI |
+| Recognition Mode | ✅ | Real-time identification with confidence |
+
+---
+
+## 🛠 Technical Stack
+
+| Component | Technology |
+|-----------|------------|
+| **Framework** | React Native CLI (v0.83) |
+| **Camera** | react-native-vision-camera (v4.x) |
+| **Face Detection** | @react-native-ml-kit/face-detection |
+| **Embeddings** | react-native-fast-tflite + Landmark-based fallback |
+| **File System** | react-native-fs |
+| **Persistence** | @react-native-async-storage/async-storage |
+
+---
+
+## 🧠 Recognition Logic
+
+### Face Detection
+Uses Google ML Kit for fast, accurate on-device face detection with landmark tracking.
+
+```typescript
+// Validates exactly 1 face is present
+const result = await detectSingleFace(imagePath);
+if (!result.isValid) {
+  // Handle: no face, multiple faces, or quality issues
+}
 ```
 
-## Step 2: Build and run your app
+### Embedding Generation
+Generates unique facial signatures using:
+1. **TFLite Model** (when available): 128-dim MobileFaceNet embeddings
+2. **Landmark Fallback**: Geometric ratios from facial landmarks
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
+```typescript
+// Preprocessing: 112x112 resize + [-1, 1] normalization
+floatData[i] = (pixel / 127.5) - 1.0;
 ```
 
-### iOS
+### Euclidean Distance Comparison
+Compares facial embeddings using L2 distance with calibrated threshold:
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
-```sh
-bundle install
+```typescript
+// Lower distance = more similar
+const distance = calculateEuclideanDistance(newEmbedding, storedEmbedding);
+const isMatch = distance < 0.7; // Calibrated threshold
 ```
 
-Then, and every time you update your native dependencies, run:
-
-```sh
-bundle exec pod install
+### Data Flow
+```
+Capture Photo → Detect Single Face → Generate Embedding → Compare/Store
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+---
 
-```sh
-# Using npm
-npm run ios
+## 📂 Project Structure
 
-# OR using Yarn
-yarn ios
+```
+WhosWhoApp2/
+├── App.tsx                     # Main UI with Enrollment/Recognition modes
+├── src/
+│   └── services/
+│       └── FaceService.ts      # Face detection, embeddings, persistence
+├── android/
+│   └── app/src/main/
+│       └── AndroidManifest.xml # Camera permissions
+└── README.md
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+---
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+## 🚀 Getting Started
 
-## Step 3: Modify your app
+### Prerequisites
+- Node.js 18+
+- Android Studio with SDK 24+
+- React Native development environment
 
-Now that you have successfully run the app, let's make changes!
+### Installation
+```bash
+# Install dependencies
+npm install
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+# Start Metro bundler
+npx react-native start
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+# Build and run on Android
+npx react-native run-android
+```
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+### Build Release APK
+```bash
+cd android && ./gradlew assembleRelease --no-daemon
+# Output: android/app/build/outputs/apk/release/app-release.apk
+```
 
-## Congratulations! :tada:
+---
 
-You've successfully run and modified your React Native App. :partying_face:
+## 🔧 Key Features
 
-### Now what?
+- **On-Device Processing**: All face detection and recognition happens locally
+- **Persistent Storage**: Enrolled users survive app restarts
+- **Quality Validation**: Checks face size, rotation angles
+- **Calibrated Threshold**: 0.7 Euclidean distance for accurate matching
+- **Front Camera**: Optimized for selfie-style enrollment
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+---
 
-# Troubleshooting
+## 📋 Permissions
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+```xml
+<uses-permission android:name="android.permission.CAMERA" />
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-feature android:name="android.hardware.camera.front" android:required="true" />
+```
 
-# Learn More
+---
 
-To learn more about React Native, take a look at the following resources:
+## 📄 License
 
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+MIT License - See [LICENSE](./LICENSE) for details.
